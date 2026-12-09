@@ -58,7 +58,7 @@ Envido/flor values: 1–7 count at face value; 10, 11 and 12 count 0.
 - **No quiero:** the betting side scores the previously accepted total, or 1 if only one bet was made. Example: Envido, Real, Real, no quiero scores 5.
 - **Showdown:** the mano declares first, then anticlockwise. A player may concede with "son buenas". Ties go to the player nearest the mano, so the dealer loses all ties.
 - Envido is scored **before** truco, so it can end the game.
-- **TBD:** the falta value when scores are tied, and how it behaves in malas.
+- **Decided:** falta envido is always worth `target − leading team's score` (also when tied, and in malas; no special malas rule).
 
 ## Flor (optional rule, configurable; **on by default**)
 
@@ -85,7 +85,7 @@ Envido/flor values: 1–7 count at face value; 10, 11 and 12 count 0.
 | Vale cuatro | 4              | 3                          |
 
 - Only the team that **accepted** the last level may raise ("Quiero retruco"). It may do so immediately or later in the hand.
-- **Irse al mazo** (fold) concedes the current hand value to the opponents. If the envido is still open on trick 1, it also concedes 1 extra for envido. **TBD:** confirm this house rule. pagat treats the fold as "no quiero" only.
+- **Irse al mazo** (fold) concedes the current hand value to the opponents. **Implemented: pagat rule, no extra envido point.** Whether to add the house rule (1 extra point when the envido is still open on trick 1) is still **TBD**.
 
 ## Scoring and game end
 
@@ -102,4 +102,65 @@ Envido/flor values: 1–7 count at face value; 10, 11 and 12 count 0.
 ## Out of scope for the engine
 
 - Señas (signals) are a social mechanic; they are not implemented.
-- Maldon (misdeal) is an optional variant: **TBD**.
+- Maldon (misdeal) is not implemented.
+- "Pedir flor" (penalty for an unannounced flor) is not implemented.
+- "Son buenas" is not offered: the envido/flor showdown is automatic and every declaration is shown.
+
+## Engine decisions (implemented in `shared/games/truco`)
+
+Code: `Cards.kt` (deck, ranking, envido/flor values), `HandFlow.kt` (deal, tricks, pardas, hand end, scoring),
+`Envido.kt` (envido and flor), `Truco.kt`, `Rules.kt` (legal actions, dispatch), `Views.kt`, `TrucoState.kt`, `TrucoGame.kt`.
+
+**Seats and deal**
+- Team of seat *i* is `i % 2`. Play order is increasing seat index (anticlockwise).
+- The first hand is dealt by the last seat, so **seat 0 is mano of hand 1**. The dealer moves one seat per round.
+- Each deal is shuffled with `Random(seed xor handNumber * K)`, so the whole game is reproducible from the seed.
+
+**Calls in general**
+- Only the player whose turn it is may start a call (truco, envido, flor) or go to the mazo. Calls never pass the turn.
+- A pending call is answered by any player of the responding team who is in the current hand. Exception: a flor duel
+  (flor / contraflor / contraflor al resto) is answered only by that team's flor holders.
+- Nobody can play a card or go to the mazo while a call is pending.
+
+**Envido**
+- The first bet needs: trick 1, the caller has not played a card, envido/flor not yet resolved, and no truco accepted
+  yet ("el envido está primero": once the truco is accepted, envido is gone). Raises have no such restriction.
+- Ladder: ENVIDO and REAL_ENVIDO may each appear **at most twice** in one chain; FALTA_ENVIDO ends the chain.
+- Envido may answer a pending **TRUCO** (not retruco/vale cuatro) during trick 1 by a responder who has not played.
+  The truco is suspended and is pending again, with the same caller and responders, once the envido is resolved.
+- Showdown is automatic: every player in the hand declares, in order from the mano; ties go to the player nearest the
+  mano. With flor off (or for flor holders in an envido), three of a suit use the best two cards.
+- Envido points are scored immediately and can end the game mid-hand.
+
+**Flor** (option `flor`, on by default)
+- Only a holder of three cards of one suit can sing FLOR, under the same timing as the first envido bet, except that
+  flor is still allowed after a truco has been accepted. It can be sung on the holder's turn, in answer to a pending
+  envido (the envido is cancelled with no points) or in answer to a pending first TRUCO (the truco is suspended as above).
+- Singing flor counts **every flor held in the hand** (partners' too, automatic declaration). Only one flor per hand.
+- If the other team holds no flor, the singing team scores **3 per flor of their team** at once.
+- Otherwise the other team's flor holders answer:
+  - `Quiero` (con flor quiero): best flor wins **3 × all flors in the hand**.
+  - `CONTRAFLOR`: if accepted, best flor wins **2 × (3 × all flors)**. (House value; pagat gives no number.)
+  - `CONTRAFLOR_AL_RESTO`: if accepted, best flor wins **falta + 3 × all flors**.
+  - `ConFlorMeAchico` at any level: the calling team scores **3 per flor of that team + 1**.
+  - Contraflor can be raised to al resto; al resto can only be accepted or refused (achico).
+- Flor ties go to the holder nearest the mano.
+
+**Truco**
+- Before any truco, the turn player may call TRUCO. After a call is accepted, only the accepting team may raise, either
+  right away as the answer (`Cantar(RETRUCO)` while TRUCO is pending, meaning "quiero retruco") or later on one of its turns.
+- No quiero gives the caller 1 / 2 / 3 for truco / retruco / vale cuatro, and ends the hand.
+
+**Irse al mazo**
+- The turn player folds for the **whole team**; the opponents score the current hand value (1–4). No extra envido point.
+
+**Hand end**
+- The engine emits `HandWon`, `ScoreChanged`, then `GameWon` if a team reached the target, else `HandDealt` for the next
+  deal at once. Scores are not capped at the target.
+
+**Six players**
+- Rounds alternate redonda and pica-pica, starting with redonda. A pica-pica round is three 1v1 sub-hands played one
+  after another. With round dealer *D*, the pairs are `(D+1+k, D+4+k)` for k = 0..2; the first seat of each pair is mano.
+  Each sub-hand is its own deal (`handNumber` increases) and its points go to the team totals. The next round's dealer is D+1.
+- The redonda-only check (any team at `target − 5` or more, i.e. 25 of 30 or 10 of 15) runs before **every** deal,
+  so reaching it in the middle of a pica-pica round skips the remaining sub-hands.
