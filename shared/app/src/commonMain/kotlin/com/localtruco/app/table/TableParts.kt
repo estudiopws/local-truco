@@ -327,51 +327,75 @@ fun Tally(score: Int, target: Int, color: Color) {
 fun teamName(team: Int, perspectiveTeam: Int?, teamCount: Int): String =
     if (perspectiveTeam != null && teamCount == 2) (if (team == perspectiveTeam) S.us else S.them) else S.team(team)
 
-/** Hand number, mode, value and truco level. */
+/**
+ * Slim bar under the score: hand number and mode on the left, the three trick pips in the middle,
+ * and what the hand is worth on the right.
+ */
 @Composable
-fun HandInfo(view: TrucoView, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            S.handNumber(view.handNumber) + " · " + if (view.mode == HandMode.REDONDA) S.redonda else S.picaPica,
-            color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp,
-        )
-        Text(S.handValue(view.handValue), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        view.trucoLevel?.let { level ->
-            MarkerChip(S.canto(level).uppercase(), Palette.Brass)
+fun HandInfoBar(view: TrucoView, spectator: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.28f))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                S.handNumber(view.handNumber),
+                color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            Text(
+                if (spectator) S.spectatorBadge else if (view.mode == HandMode.REDONDA) S.redonda else S.picaPica,
+                color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp, maxLines = 1,
+            )
+        }
+        TrickStrip(view)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            val level = view.trucoLevel
+            if (level != null) {
+                MarkerChip(S.canto(level).uppercase() + " · " + view.handValue, Palette.Brass)
+            } else {
+                Text(S.handValue(view.handValue), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
         }
     }
 }
 
-/** Three pips for the tricks of the hand: winner team shape/colour, parda, in progress. */
+/** Three pips for the tricks of the hand: winner team shape/colour, "=" for parda, ring while in progress. */
 @Composable
 fun TrickStrip(view: TrucoView, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (i in 0 until 3) {
             val t = view.tricks.getOrNull(i)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
-                        .border(
-                            1.5.dp,
-                            when {
-                                t == null -> Color.White.copy(alpha = 0.15f)
-                                !t.complete -> Palette.Brass
-                                else -> Color.White.copy(alpha = 0.35f)
-                            },
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        t?.complete == true && t.parda -> Text("=", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                        t?.complete == true -> TeamMark(t.winnerTeam, 12.dp)
-                        else -> Unit
-                    }
+            val done = t?.complete == true
+            Box(
+                Modifier.size(26.dp).clip(CircleShape)
+                    .background(
+                        if (done && !t!!.parda && t.winnerTeam != null) Palette.team(t.winnerTeam).copy(alpha = 0.25f)
+                        else Color.Black.copy(alpha = 0.3f),
+                    )
+                    .border(
+                        1.5.dp,
+                        when {
+                            t == null -> Color.White.copy(alpha = 0.18f)
+                            !t.complete -> Palette.Brass
+                            else -> Color.White.copy(alpha = 0.4f)
+                        },
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    done && t!!.parda -> Text("=", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    done -> TeamMark(t!!.winnerTeam, 12.dp)
+                    else -> Text(
+                        S.trickLabel(i),
+                        color = Color.White.copy(alpha = if (t == null) 0.45f else 0.9f),
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    )
                 }
-                Text(
-                    if (t?.complete == true && t.parda) S.parda else S.trickLabel(i),
-                    color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp,
-                )
             }
         }
     }
@@ -446,7 +470,7 @@ fun ActionBar(actions: List<TrucoAction>, enabled: Boolean, onAction: (TrucoActi
 @Composable
 fun BackChip(onClick: () -> Unit) {
     TextButton(onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-        Text("‹ " + S.back, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+        Text("‹", color = Color.White.copy(alpha = 0.85f), fontSize = 26.sp)
     }
 }
 

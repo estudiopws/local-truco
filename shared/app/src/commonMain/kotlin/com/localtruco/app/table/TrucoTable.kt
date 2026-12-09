@@ -116,19 +116,19 @@ fun TrucoTable(
     Box(modifier.fillMaxSize()) {
         FeltBackground()
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            // Top HUD.
+            // Top HUD: back + score, then a slim bar with hand info, trick pips and the hand's value.
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.Top,
+                Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    BackChip(callbacks.onExit)
-                    if (input.perspective == null) MarkerChip(S.spectatorBadge, Palette.TeamNeutral)
-                }
-                ScorePanel(view, perspectiveTeam)
-                Spacer(Modifier.weight(1f))
-                HandInfo(view, Modifier.padding(top = 4.dp, end = 4.dp))
+                BackChip(callbacks.onExit)
+                ScorePanel(view, perspectiveTeam, Modifier.weight(1f))
             }
+            HandInfoBar(
+                view,
+                spectator = input.perspective == null,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
 
             // Table area.
             TableArea(
@@ -317,15 +317,13 @@ private fun TableArea(
             )
         }
 
-        // Centre: trick pips + pending call.
+        // Centre: pending call (trick pips live in the HUD so cards never cover them).
         Column(
             Modifier.centerAt(c).zIndex(0.5f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TrickStrip(view)
             val pending = view.pendingCanto
             if (pending != null) {
-                Spacer(Modifier.height(4.dp))
                 Column(
                     Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 10.dp, vertical = 5.dp).width(170.dp),
