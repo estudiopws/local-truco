@@ -94,20 +94,26 @@ class AppState {
 @Composable
 fun App(devStart: String? = null) {
     val app = remember { AppState().also { it.applyDevStart(devStart) } }
+    AppTheme(app) {
+        when (val s = app.screen) {
+            Screen.Home -> HomeScreen(app)
+            Screen.Settings -> SettingsScreen(app)
+            Screen.PracticeSetup -> PracticeSetupScreen(app)
+            is Screen.Practice -> PracticeScreen(app, s.match)
+            is Screen.PreviewTable -> PreviewTableScreen(app, s.playerCount)
+            Screen.Join -> JoinScreen(app)
+            is Screen.Match -> MatchScreen(app, s.handle)
+        }
+    }
+}
+
+/** Strings, visual settings and theme for [app]; also used by screenshot tests to render single screens. */
+@Composable
+fun AppTheme(app: AppState, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalStrings provides stringsFor(app.lang),
         LocalVisualSettings provides VisualSettings(reducedMotion = app.reducedMotion),
     ) {
-        TrucoTheme {
-            when (val s = app.screen) {
-                Screen.Home -> HomeScreen(app)
-                Screen.Settings -> SettingsScreen(app)
-                Screen.PracticeSetup -> PracticeSetupScreen(app)
-                is Screen.Practice -> PracticeScreen(app, s.match)
-                is Screen.PreviewTable -> PreviewTableScreen(app, s.playerCount)
-                Screen.Join -> JoinScreen(app)
-                is Screen.Match -> MatchScreen(app, s.handle)
-            }
-        }
+        TrucoTheme(content)
     }
 }

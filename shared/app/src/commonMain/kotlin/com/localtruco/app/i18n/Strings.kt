@@ -41,6 +41,25 @@ interface Strings {
     val engineNotReady: String
     fun seatName(seat: Int): String
 
+    // UX additions (menus, setup, join, lobby)
+    fun greeting(name: String): String
+    val askName: String
+    val nameHint: String
+    fun playersCount(n: Int): String
+    fun formatHint(playerCount: Int): String
+    val florHint: String
+    fun targetHint(points: Int): String
+    fun startFormat(formatName: String): String
+    fun seatedProgress(seated: Int, total: Int): String
+    fun missingPlayers(n: Int): String
+    val hostOnly: String
+    val tipSameWifi: String
+    val tipHostFirst: String
+    val pickSeat: String
+    fun seatNumber(seat: Int): String
+    val youAreWatching: String
+    val tableFull: String
+
     // Practice table
     val followAction: String
     val seeAllCards: String
@@ -173,6 +192,28 @@ object EsStrings : Strings {
     override val engineNotReady = "El motor de Truco todavía no está listo. Mostrando una mesa de prueba."
     override fun seatName(seat: Int) = "Jugador ${seat + 1}"
 
+    override fun greeting(name: String) = "¡Hola, $name!"
+    override val askName = "¿Cómo te llamás?"
+    override val nameHint = "Así te ven en la mesa"
+    override fun playersCount(n: Int) = "$n jugadores"
+    override fun formatHint(playerCount: Int) = when (playerCount) {
+        2 -> "Mano a mano"
+        4 -> "En parejas"
+        else -> "Redonda y pica‑pica"
+    }
+    override val florHint = "Tres cartas del mismo palo"
+    override fun targetHint(points: Int) = if (points >= 30) "15 malas + 15 buenas" else "Partida corta"
+    override fun startFormat(formatName: String) = "Empezar · $formatName"
+    override fun seatedProgress(seated: Int, total: Int) = "$seated de $total sentados"
+    override fun missingPlayers(n: Int) = if (n == 1) "Falta 1 jugador" else "Faltan $n jugadores"
+    override val hostOnly = "Solo el anfitrión puede cambiar esto"
+    override val tipSameWifi = "Conectate a la misma red Wi‑Fi que el anfitrión"
+    override val tipHostFirst = "Pedile al anfitrión que toque «Crear partida»"
+    override val pickSeat = "Elegí tu lugar: tu equipo y tus compañeros dependen del asiento"
+    override fun seatNumber(seat: Int) = "Lugar ${seat + 1}"
+    override val youAreWatching = "Estás mirando esta partida"
+    override val tableFull = "Mesa completa"
+
     override val followAction = "Seguir la acción"
     override val seeAllCards = "Ver todas las cartas"
     override val viewAs = "Ver como"
@@ -206,7 +247,7 @@ object EsStrings : Strings {
     override fun roomNameFor(playerName: String) = "Mesa de $playerName"
 
     override val searchingRooms = "Buscando mesas cercanas…"
-    override val noRoomsYet = "Todavía no hay mesas. Asegurate de estar en la misma red Wi‑Fi."
+    override val noRoomsYet = "Todavía no hay mesas cerca"
     override val join = "Jugar"
     override val watch = "Mirar"
     override fun openSeats(n: Int) = if (n == 1) "1 lugar libre" else "$n lugares libres"
@@ -294,6 +335,28 @@ object EnStrings : Strings {
     override val engineNotReady = "The Truco engine is not ready yet. Showing a sample table."
     override fun seatName(seat: Int) = "Player ${seat + 1}"
 
+    override fun greeting(name: String) = "Hi, $name!"
+    override val askName = "What's your name?"
+    override val nameHint = "This is how others see you"
+    override fun playersCount(n: Int) = "$n players"
+    override fun formatHint(playerCount: Int) = when (playerCount) {
+        2 -> "Head to head"
+        4 -> "Partners"
+        else -> "Redonda & pica‑pica"
+    }
+    override val florHint = "Three cards of the same suit"
+    override fun targetHint(points: Int) = if (points >= 30) "15 malas + 15 buenas" else "Short game"
+    override fun startFormat(formatName: String) = "Start · $formatName"
+    override fun seatedProgress(seated: Int, total: Int) = "$seated of $total seated"
+    override fun missingPlayers(n: Int) = if (n == 1) "1 more player needed" else "$n more players needed"
+    override val hostOnly = "Only the host can change this"
+    override val tipSameWifi = "Join the same Wi‑Fi network as the host"
+    override val tipHostFirst = "Ask the host to tap “Host a match”"
+    override val pickSeat = "Pick your seat: it decides your team and partners"
+    override fun seatNumber(seat: Int) = "Seat ${seat + 1}"
+    override val youAreWatching = "You're watching this match"
+    override val tableFull = "Table full"
+
     override val followAction = "Follow the action"
     override val seeAllCards = "See all cards"
     override val viewAs = "View as"
@@ -327,7 +390,7 @@ object EnStrings : Strings {
     override fun roomNameFor(playerName: String) = "$playerName's table"
 
     override val searchingRooms = "Looking for nearby tables…"
-    override val noRoomsYet = "No tables yet. Make sure you are on the same Wi‑Fi network."
+    override val noRoomsYet = "No tables nearby yet"
     override val join = "Play"
     override val watch = "Watch"
     override fun openSeats(n: Int) = if (n == 1) "1 open seat" else "$n open seats"
