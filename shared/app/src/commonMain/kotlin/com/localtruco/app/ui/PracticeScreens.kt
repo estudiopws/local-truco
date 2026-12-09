@@ -74,6 +74,9 @@ fun SeatSwitcher(
     onFollow: (Boolean) -> Unit,
     onShowAll: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Practice bots toggle; null hides it (preview screen). */
+    bots: Boolean? = null,
+    onBots: (Boolean) -> Unit = {},
 ) {
     Column(
         modifier
@@ -87,7 +90,7 @@ fun SeatSwitcher(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(S.viewAs, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+            Text(if (bots == true) S.playAs else S.viewAs, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
             for ((seat, name, team) in seats) {
                 val selected = seat == viewingSeat
                 Row(
@@ -109,7 +112,8 @@ fun SeatSwitcher(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MiniToggle(S.followAction, followAction, onFollow)
+            if (bots != null) MiniToggle(S.bots, bots, onBots)
+            if (bots != true) MiniToggle(S.followAction, followAction, onFollow)
             MiniToggle(S.seeAllCards, showAll, onShowAll)
         }
     }
@@ -159,6 +163,8 @@ fun PracticeScreen(app: AppState, match: PracticeMatch) {
                 showAll = viewing.showAll,
                 onSeat = match::setViewerSeat,
                 onFollow = match::setFollowAction,
+                bots = viewing.bots,
+                onBots = match::setBots,
                 onShowAll = match::setShowAll,
             )
             key(match.gameNumber) { TrucoTableRenderer.Table(

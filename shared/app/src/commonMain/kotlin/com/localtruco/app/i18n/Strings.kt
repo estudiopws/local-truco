@@ -45,6 +45,8 @@ interface Strings {
     val followAction: String
     val seeAllCards: String
     val viewAs: String
+    val playAs: String
+    val bots: String
     val playAgain: String
     val backToMenu: String
 
@@ -156,7 +158,7 @@ object EsStrings : Strings {
     override val reducedMotionHint = "Animaciones mínimas y sin sacudidas"
 
     override val practiceTable = "Mesa de práctica"
-    override val practiceTableHint = "Un solo teléfono maneja todos los asientos"
+    override val practiceTableHint = "Jugá contra bots en este teléfono"
     override val hostMatch = "Crear partida"
     override val hostMatchHint = "Tu teléfono arma la mesa en la red local"
     override val joinMatch = "Unirse a una partida"
@@ -174,6 +176,8 @@ object EsStrings : Strings {
     override val followAction = "Seguir la acción"
     override val seeAllCards = "Ver todas las cartas"
     override val viewAs = "Ver como"
+    override val playAs = "Jugás como"
+    override val bots = "Bots"
     override val playAgain = "Jugar de nuevo"
     override val backToMenu = "Volver al menú"
 
@@ -275,7 +279,7 @@ object EnStrings : Strings {
     override val reducedMotionHint = "Minimal animations, no shaking"
 
     override val practiceTable = "Practice table"
-    override val practiceTableHint = "One phone controls every seat"
+    override val practiceTableHint = "Play against bots on this phone"
     override val hostMatch = "Host a match"
     override val hostMatchHint = "Your phone sets up a table on the local network"
     override val joinMatch = "Join a match"
@@ -293,6 +297,8 @@ object EnStrings : Strings {
     override val followAction = "Follow the action"
     override val seeAllCards = "See all cards"
     override val viewAs = "View as"
+    override val playAs = "Playing as"
+    override val bots = "Bots"
     override val playAgain = "Play again"
     override val backToMenu = "Back to menu"
 

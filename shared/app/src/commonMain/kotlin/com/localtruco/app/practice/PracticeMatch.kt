@@ -6,6 +6,7 @@ import com.localtruco.engine.GameOptions
 import com.localtruco.engine.GameSetup
 import com.localtruco.engine.PlayerId
 import com.localtruco.games.truco.TrucoAction
+import com.localtruco.games.truco.TrucoBot
 import com.localtruco.games.truco.TrucoEvent
 import com.localtruco.games.truco.TrucoGame
 import com.localtruco.games.truco.TrucoState
@@ -32,7 +33,8 @@ import kotlin.random.Random
 class EngineNotReadyException(cause: Throwable) : Exception("Truco engine not implemented yet", cause)
 
 /**
- * Pass-and-play: one device controls every seat. Drives [TrucoGame] directly in-process and exposes
+ * Practice table on one device. By default you sit at one seat and every other seat is a
+ * [TrucoBot]; with bots off it becomes pass-and-play (one device controls every seat). Drives [TrucoGame] directly in-process and exposes
  * the same [MatchHandle] surface the networked session uses, so the table screen is shared.
  *
  * [sendAction] acts as the seat currently being viewed ([viewerSeat]).
@@ -51,9 +53,11 @@ class PracticeMatch private constructor(
         val followAction: Boolean,
         /** Render the spectator view (every hand face up) while still acting as [seat]. */
         val showAll: Boolean,
+        /** Every seat except [seat] is played by [TrucoBot]. */
+        val bots: Boolean = true,
     )
 
-    private val _viewing = MutableStateFlow(Viewing(seat = 0, followAction = true, showAll = false))
+    private val _viewing = MutableStateFlow(Viewing(seat = 0, followAction = false, showAll = false, bots = true))
     val viewing: StateFlow<Viewing> = _viewing.asStateFlow()
 
     private var stateVersion = 0L
@@ -73,15 +77,29 @@ class PracticeMatch private constructor(
     val playerInfos: List<PlayerInfo> get() = players
 
     private var followJob: Job? = null
+    private var botJob: Job? = null
+    private val botRandom = Random(Random.nextLong())
+    /** The last applied action ended a hand: give the hand-end summary time before bots move on. */
+    private var handJustEnded = false
 
     init {
         followNow()
         publish()
+        scheduleBot()
     }
 
+    /** Bots on: you stay at your seat and the others play by themselves. Off: pass-and-play. */
+    fun setBots(enabled: Boolean) {
+        _viewing.value = _viewing.value.copy(bots = enabled, followAction = !enabled)
+        if (enabled) scheduleBot() else { botJob?.cancel(); followNow() }
+        publish()
+    }
+
+    /** With bots on this is also the seat you play; the bots take over the one you leave. */
     fun setViewerSeat(seat: Int) {
         _viewing.value = _viewing.value.copy(seat = seat, followAction = false)
         publish()
+        scheduleBot()
     }
 
     fun setFollowAction(enabled: Boolean) {
@@ -105,8 +123,10 @@ class PracticeMatch private constructor(
         gameNumber++
         stateVersion++
         TrucoGame.initialEvents(gameState).forEach { _events.tryEmit(SessionEvent.Game(it, stateVersion)) }
+        handJustEnded = false
         followNow()
         publish()
+        scheduleBot()
     }
 
     override suspend fun sendAction(action: TrucoAction) {
@@ -121,8 +141,10 @@ class PracticeMatch private constructor(
                 stateVersion++
                 // Events first so the renderer can freeze the end of a hand before the new deal shows.
                 result.events.forEach { _events.tryEmit(SessionEvent.Game(it, stateVersion)) }
+                handJustEnded = result.events.any { it is TrucoEvent.HandWon }
                 publish()
                 scheduleFollow()
+                scheduleBot()
             }
         }
     }
@@ -135,6 +157,26 @@ class PracticeMatch private constructor(
             delay(FOLLOW_DELAY_MS)
             followNow()
             publish()
+        }
+    }
+
+    /**
+     * If the game is waiting only on bot seats, let one of them act after a short pause.
+     * A bot never answers a call that you (the human seat) could answer.
+     */
+    private fun scheduleBot() {
+        val v = _viewing.value
+        botJob?.cancel()
+        if (!v.bots || TrucoGame.result(gameState) != null) return
+        val awaiting = awaitingSeats
+        if (awaiting.isEmpty() || v.seat in awaiting) return
+        val pause = if (handJustEnded) BOT_HAND_END_DELAY_MS else BOT_DELAY_MS
+        botJob = scope.launch {
+            delay(pause)
+            val seat = (1..players.size).map { (v.seat + it) % players.size }.first { it in awaitingSeats }
+            val bot = players[seat].id
+            val action = TrucoBot.choose(TrucoGame.viewFor(gameState, bot), botRandom) ?: return@launch
+            actAs(bot, action)
         }
     }
 
@@ -183,7 +225,7 @@ class PracticeMatch private constructor(
     // Lobby / host-only operations are meaningless in practice mode.
     override suspend fun takeSeat(seat: Int) = setViewerSeat(seat)
     override suspend fun leaveSeat() {}
-    override suspend fun leave() { followJob?.cancel() }
+    override suspend fun leave() { followJob?.cancel(); botJob?.cancel() }
     override suspend fun setFormat(formatId: String) {}
     override suspend fun setOption(key: String, value: String) {}
     override suspend fun setSharing(enabled: Boolean) {}
@@ -192,6 +234,8 @@ class PracticeMatch private constructor(
 
     companion object {
         const val FOLLOW_DELAY_MS = 900L
+        const val BOT_DELAY_MS = 1_100L
+        const val BOT_HAND_END_DELAY_MS = 2_800L
 
         /** @throws EngineNotReadyException while TrucoGame is still a stub. */
         fun create(
