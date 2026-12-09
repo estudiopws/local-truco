@@ -41,6 +41,12 @@ data class RoomAdvert(
     val openSeats: Int,
     val inProgress: Boolean,
     val spectatorsAllowed: Boolean,
+    /**
+     * Host claim, used to resolve two hosts advertising the same [matchId] (split brain): the higher
+     * [stateVersion] wins, then the lower [hostRank] (0 = original host, n = n-th successor).
+     */
+    val stateVersion: Long = 0,
+    val hostRank: Int = 0,
 )
 
 /** A room seen during discovery. [address] is transport-specific (host:port, peripheral id, ...). */

@@ -110,7 +110,16 @@ data class SessionConfig(
     val heartbeatTimeoutMs: Long = 4_000,
     val rejoinWindowMs: Long = 3 * 60_000,
     val rejoinExtensionMs: Long = 3 * 60_000,
+    /** Milliseconds clock used for heartbeats and rejoin deadlines. Tests inject virtual time. */
+    val clock: () -> Long = SystemClock,
+    /** Successor n (0-based) waits n * this before promoting itself, giving earlier successors priority. */
+    val promotionStaggerMs: Long = heartbeatTimeoutMs,
+    /** After a host migration, how long the new host waits for each player to reconnect. */
+    val migrationGraceMs: Long = heartbeatTimeoutMs * 3,
 )
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+private val SystemClock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
 
 /** Entry points. Implemented by the session layer. */
 interface MatchSessions {
