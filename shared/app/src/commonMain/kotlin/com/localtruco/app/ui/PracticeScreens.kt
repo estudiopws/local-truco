@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -77,6 +78,8 @@ fun SeatSwitcher(
     /** Practice bots toggle; null hides it (preview screen). */
     bots: Boolean? = null,
     onBots: (Boolean) -> Unit = {},
+    /** Landscape: chips and toggles share one scrollable row to save height. */
+    singleRow: Boolean = false,
 ) {
     Column(
         modifier
@@ -90,6 +93,7 @@ fun SeatSwitcher(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (singleRow) Toggles(bots, followAction, showAll, onBots, onFollow, onShowAll)
             Text(if (bots == true) S.playAs else S.viewAs, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
             for ((seat, name, team) in seats) {
                 val selected = seat == viewingSeat
@@ -111,12 +115,26 @@ fun SeatSwitcher(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (bots != null) MiniToggle(S.bots, bots, onBots)
-            if (bots != true) MiniToggle(S.followAction, followAction, onFollow)
-            MiniToggle(S.seeAllCards, showAll, onShowAll)
+        if (!singleRow) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Toggles(bots, followAction, showAll, onBots, onFollow, onShowAll)
+            }
         }
     }
+}
+
+@Composable
+private fun Toggles(
+    bots: Boolean?,
+    followAction: Boolean,
+    showAll: Boolean,
+    onBots: (Boolean) -> Unit,
+    onFollow: (Boolean) -> Unit,
+    onShowAll: (Boolean) -> Unit,
+) {
+    if (bots != null) MiniToggle(S.bots, bots, onBots)
+    if (bots != true) MiniToggle(S.followAction, followAction, onFollow)
+    MiniToggle(S.seeAllCards, showAll, onShowAll)
 }
 
 @Composable
@@ -153,9 +171,11 @@ fun PracticeScreen(app: AppState, match: PracticeMatch) {
 
     val players = match.playerInfos
     val view = state.view ?: return
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val landscape = maxWidth > maxHeight
         Column(Modifier.fillMaxSize()) {
             SeatSwitcher(
+                singleRow = landscape,
                 seats = state.seats.map { Triple(it.seat, it.player?.name ?: "?", it.team) },
                 viewingSeat = viewing.seat,
                 awaitingSeats = match.awaitingSeats,
@@ -200,9 +220,11 @@ fun PreviewTableScreen(app: AppState, playerCount: Int) {
     val awaiting = full.pendingCanto?.let { p -> full.seats.filter { it.team == p.respondingTeam }.map { it.seat }.toSet() }
         ?: full.seats.filter { it.player == full.turn }.map { it.seat }.toSet()
     val view = PreviewData.project(full, if (showAll) null else seat)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val landscape = maxWidth > maxHeight
         Column(Modifier.fillMaxSize()) {
             SeatSwitcher(
+                singleRow = landscape,
                 seats = full.seats.map { Triple(it.seat, PreviewData.names[it.seat], it.team) },
                 viewingSeat = seat,
                 awaitingSeats = awaiting,

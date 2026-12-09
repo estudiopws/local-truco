@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -88,75 +90,117 @@ fun HomeScreen(app: AppState) {
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) { if (notice != null) { delay(3500); notice = null } }
     val s = S
+    val onHost: () -> Unit = {
+        val sessions = AppServices.sessions
+        val transport = AppServices.createTransport()
+        if (sessions == null || transport == null) {
+            notice = s.networkUnavailable
+        } else {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val me = app.me(s.defaultPlayerName)
+            val handle = sessions.host(TrucoGame, transport, me, s.roomNameFor(me.name), scope)
+            app.navigate(Screen.Match(handle, scope))
+        }
+    }
+    val onJoin: () -> Unit = {
+        if (!AppServices.networkAvailable) notice = s.networkUnavailable else app.navigate(Screen.Join)
+    }
     Box(Modifier.fillMaxSize().feltBackdrop()) { MenuText {
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                TopBarButton(S.settings) { app.navigate(Screen.Settings) }
-            }
-
-            // Hero: takes whatever height is left; the card fan is dropped on short screens.
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val tall = maxHeight > 280.dp
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (tall) {
-                        HeroFan()
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(Space.l))
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            if (maxWidth > maxHeight) {
+                // Landscape: hero on the left, actions on the right (still within thumb reach).
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Hero(app, showFan = maxHeight > 300.dp)
                     }
-                    Logo()
-                    Text(
-                        if (app.playerName.isBlank()) "Argentino" else S.greeting(app.playerName.trim()),
-                        color = Ink.body, fontSize = TypeScale.body, fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
-            // Thumb zone: identity + actions.
-            Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = Space.l).padding(bottom = Space.m),
-                verticalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                NameField(app)
-                PrimaryButton(S.practiceTable, { app.navigate(Screen.PracticeSetup) }, subtitle = S.practiceTableHint)
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    MenuTile(S.hostMatch, S.hostMatchHint, Suit.ESPADAS, Modifier.weight(1f)) {
-                        val sessions = AppServices.sessions
-                        val transport = AppServices.createTransport()
-                        if (sessions == null || transport == null) {
-                            notice = s.networkUnavailable
-                        } else {
-                            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                            val me = app.me(s.defaultPlayerName)
-                            val handle = sessions.host(TrucoGame, transport, me, s.roomNameFor(me.name), scope)
-                            app.navigate(Screen.Match(handle, scope))
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .widthIn(max = 480.dp)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = Space.l, vertical = Space.xs),
+                        verticalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterVertically),
+                    ) {
+                        Row(Modifier.fillMaxWidth()) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            TopBarButton(S.settings) { app.navigate(Screen.Settings) }
                         }
-                    }
-                    MenuTile(S.joinMatch, S.joinMatchHint, Suit.OROS, Modifier.weight(1f)) {
-                        if (!AppServices.networkAvailable) notice = s.networkUnavailable else app.navigate(Screen.Join)
+                        HomeActions(app, notice, onHost, onJoin, compact = true)
                     }
                 }
-                Box(Modifier.fillMaxWidth().heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
-                    val n = notice
-                    if (n != null) {
-                        NoticePill(n)
-                    } else {
-                        // Development aid: kept quiet so it never competes with the real actions.
-                        Text(
-                            S.layoutPreview,
-                            color = Ink.faint, fontSize = TypeScale.caption,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { app.navigate(Screen.PreviewTable(4)) }
-                                .padding(horizontal = Space.xs, vertical = Space.xxs),
-                        )
+            } else {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        TopBarButton(S.settings) { app.navigate(Screen.Settings) }
+                    }
+                    // Hero: takes whatever height is left; the card fan is dropped on short screens.
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Hero(app, showFan = maxHeight > 280.dp)
+                    }
+                    // Thumb zone: identity + actions.
+                    Column(
+                        Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = Space.l).padding(bottom = Space.m),
+                        verticalArrangement = Arrangement.spacedBy(Space.s),
+                    ) {
+                        HomeActions(app, notice, onHost, onJoin)
                     }
                 }
             }
         }
     } }
+}
+
+@Composable
+private fun Hero(app: AppState, showFan: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showFan) {
+            HeroFan()
+            androidx.compose.foundation.layout.Spacer(Modifier.height(Space.l))
+        }
+        Logo()
+        Text(
+            if (app.playerName.isBlank()) "Argentino" else S.greeting(app.playerName.trim()),
+            color = Ink.body, fontSize = TypeScale.body, fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.HomeActions(
+    app: AppState, notice: String?, onHost: () -> Unit, onJoin: () -> Unit, compact: Boolean = false,
+) {
+    NameField(app)
+    PrimaryButton(S.practiceTable, { app.navigate(Screen.PracticeSetup) }, subtitle = S.practiceTableHint)
+    if (compact) {
+        // Short screens: full-width rows, so titles never wrap into a third line.
+        Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            MenuTile(S.hostMatch, S.hostMatchHint, Suit.ESPADAS, Modifier.fillMaxWidth(), true, onHost)
+            MenuTile(S.joinMatch, S.joinMatchHint, Suit.OROS, Modifier.fillMaxWidth(), true, onJoin)
+        }
+    } else {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            MenuTile(S.hostMatch, S.hostMatchHint, Suit.ESPADAS, Modifier.weight(1f), false, onHost)
+            MenuTile(S.joinMatch, S.joinMatchHint, Suit.OROS, Modifier.weight(1f), false, onJoin)
+        }
+    }
+    if (compact && notice != null) NoticePill(notice, modifier = Modifier.align(Alignment.CenterHorizontally))
+    if (!compact) Box(Modifier.fillMaxWidth().heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
+        if (notice != null) {
+            NoticePill(notice)
+        } else {
+            // Development aid: kept quiet so it never competes with the real actions.
+            Text(
+                S.layoutPreview,
+                color = Ink.faint, fontSize = TypeScale.caption,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { app.navigate(Screen.PreviewTable(4)) }
+                    .padding(horizontal = Space.xs, vertical = Space.xxs),
+            )
+        }
+    }
 }
 
 @Composable
@@ -201,30 +245,44 @@ private fun Logo() {
     )
 }
 
-/** Big secondary entry point: suit icon, title, one-line hint. */
+/** Big secondary entry point: suit icon, title, hint. [compact] lays it out as one row (short screens). */
 @Composable
-private fun MenuTile(title: String, hint: String, suit: Suit, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun MenuTile(title: String, hint: String, suit: Suit, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
-    Column(
-        modifier
-            .fillMaxHeight()
-            .pressScale(interaction)
-            .clip(shape)
-            .background(Color.Black.copy(alpha = 0.30f))
-            .border(1.dp, Palette.Brass.copy(alpha = 0.28f), shape)
-            .clickable(interaction, null, role = Role.Button, onClick = onClick)
-            .padding(Space.m),
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
+    val surface = modifier
+        .then(if (compact) Modifier else Modifier.fillMaxHeight())
+        .pressScale(interaction)
+        .clip(shape)
+        .background(Color.Black.copy(alpha = 0.30f))
+        .border(1.dp, Palette.Brass.copy(alpha = 0.28f), shape)
+        .clickable(interaction, null, role = Role.Button, onClick = onClick)
+    val icon: @Composable () -> Unit = {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(Palette.Brass.copy(alpha = 0.14f)),
+            Modifier.size(if (compact) 32.dp else 40.dp).clip(CircleShape).background(Palette.Brass.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(22.dp)) { drawSuitGlyph(suit, Rect(Offset.Zero, Size(size.width, size.height))) }
+            Canvas(Modifier.size(if (compact) 18.dp else 22.dp)) { drawSuitGlyph(suit, Rect(Offset.Zero, Size(size.width, size.height))) }
         }
-        Text(title, color = Ink.primary, fontSize = TypeScale.body, fontWeight = FontWeight.Black)
-        Text(hint, color = Ink.secondary, fontSize = TypeScale.caption, maxLines = 2)
+    }
+    if (compact) {
+        Row(
+            surface.padding(horizontal = Space.m, vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            icon()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = Ink.primary, fontSize = TypeScale.body, fontWeight = FontWeight.Black, maxLines = 1)
+                Text(hint, color = Ink.secondary, fontSize = TypeScale.caption, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    } else {
+        Column(surface.padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            icon()
+            Text(title, color = Ink.primary, fontSize = TypeScale.body, fontWeight = FontWeight.Black)
+            Text(hint, color = Ink.secondary, fontSize = TypeScale.caption, maxLines = 2)
+        }
     }
 }
 

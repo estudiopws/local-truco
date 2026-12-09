@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -122,12 +123,14 @@ fun ScreenScaffold(
     bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().feltBackdrop()) { MenuText {
+    Box(Modifier.fillMaxSize().feltBackdrop()) { MenuText { BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Short screens (landscape phones): the title moves into the top bar to leave room for content.
+        val compact = maxHeight < 480.dp
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopBar(onBack, backLabel, actions)
+            TopBar(onBack, backLabel, actions, title = if (compact) title else "")
             Column(
                 Modifier
                     .weight(1f)
@@ -137,7 +140,9 @@ fun ScreenScaffold(
                     .padding(horizontal = Space.l),
                 verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
-                if (title.isNotEmpty()) {
+                if (compact) {
+                    if (subtitle != null) Text(subtitle, color = Ink.secondary, fontSize = TypeScale.body)
+                } else if (title.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
                         Text(
                             title,
@@ -155,9 +160,8 @@ fun ScreenScaffold(
                 Spacer(Modifier.height(Space.l))
             }
             if (bottomBar != null) {
-                Column(
+                Box(
                     Modifier
-                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .drawBehind {
                             // Fade the scrolled content out under the pinned action.
@@ -167,25 +171,40 @@ fun ScreenScaffold(
                                 size = Size(size.width, Space.l.toPx()),
                             )
                             drawRect(Color(0xCC07180F))
-                        }
-                        .padding(start = Space.l, end = Space.l, top = Space.s, bottom = Space.m),
-                    verticalArrangement = Arrangement.spacedBy(Space.xs),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    content = bottomBar,
-                )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        Modifier
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
+                            .padding(start = Space.l, end = Space.l, top = Space.s, bottom = Space.m),
+                        verticalArrangement = Arrangement.spacedBy(Space.xs),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        content = bottomBar,
+                    )
+                }
             }
         }
-    } }
+    } } }
 }
 
 @Composable
-private fun TopBar(onBack: (() -> Unit)?, backLabel: String, actions: @Composable RowScope.() -> Unit) {
+private fun TopBar(onBack: (() -> Unit)?, backLabel: String, actions: @Composable RowScope.() -> Unit, title: String = "") {
     Row(
         Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         if (onBack != null) TopBarButton("‹  $backLabel", onBack)
-        Spacer(Modifier.weight(1f))
+        if (title.isNotEmpty()) {
+            Text(
+                title, color = Palette.Brass, fontSize = TypeScale.title, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = Space.xs),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         actions()
     }
 }

@@ -35,14 +35,21 @@ import kotlin.test.Test
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 class ScreenshotTest {
     /** [realtime] waits ~16ms per frame so real sessions (heartbeats, connects) can progress. */
-    private fun shot(name: String, frames: Int = 120, realtime: Boolean = false, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String,
+        frames: Int = 120,
+        realtime: Boolean = false,
+        landscape: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
+        val (w, h) = if (landscape) 932 to 430 else 430 to 932
         val dir = File("build/screenshots").apply { mkdirs() }
         // Everything (composition, effects, delays, rendering) on ONE thread, to avoid a lock-order
         // deadlock between the scene's flush dispatcher and kotlinx DefaultExecutor.
         val ctx = newSingleThreadContext("shot")
         try {
             runBlocking(ctx) {
-                val scene = ImageComposeScene(430 * 2, 932 * 2, Density(2f), coroutineContext = ctx, content = content)
+                val scene = ImageComposeScene(w * 2, h * 2, Density(2f), coroutineContext = ctx, content = content)
                 var t = 0L
                 repeat(frames) { scene.render(t); t += 16_666_667L; if (realtime) delay(16) else yield() }
                 val img = scene.render(t)
@@ -80,9 +87,9 @@ class ScreenshotTest {
     }
 
     /** Host + one guest in the lobby; renders the [guestView] side or the host side. */
-    private fun lobby(name: String, guestView: Boolean) {
+    private fun lobby(name: String, guestView: Boolean, landscape: Boolean = false) {
         val net = InMemoryNetwork()
-        shot(name, frames = 90, realtime = true) {
+        shot(name, frames = 90, realtime = true, landscape = landscape) {
             val app = remember { AppState().apply { playerName = if (guestView) "Beto" else "Ana" } }
             val scope = rememberCoroutineScope()
             val host = remember {
@@ -107,4 +114,11 @@ class ScreenshotTest {
 
     @Test fun lobbyHost() = lobby("lobby-host", guestView = false)
     @Test fun lobbyGuest() = lobby("lobby-guest", guestView = true)
+
+    // Landscape (phone on its side): layouts switch to side-by-side / side-panel variants.
+    @Test fun homeLandscape() = shot("land-home", landscape = true) { App() }
+    @Test fun setupLandscape() = shot("land-setup", landscape = true) { App(devStart = "setup") }
+    @Test fun preview4Landscape() = shot("land-preview4", landscape = true) { App(devStart = "preview:4") }
+    @Test fun preview6Landscape() = shot("land-preview6", landscape = true) { App(devStart = "preview:6") }
+    @Test fun lobbyHostLandscape() = lobby("land-lobby-host", guestView = false, landscape = true)
 }

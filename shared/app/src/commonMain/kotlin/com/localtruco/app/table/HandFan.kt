@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.localtruco.app.theme.LocalVisualSettings
@@ -46,12 +47,14 @@ fun HandFan(
     interactive: Boolean,
     handNumber: Int,
     onPlay: (Card) -> Unit,
+    /** Caps the card height (landscape: a share of the screen height). */
+    maxCardHeight: Dp = 200.dp,
     modifier: Modifier = Modifier,
 ) {
     val reduced = LocalVisualSettings.current.reducedMotion
     var selected by remember(handNumber) { mutableStateOf<Card?>(null) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val cardW = minDp(maxWidth * 0.25f, 108.dp)
+        val cardW = minDp(minDp(maxWidth * 0.25f, 108.dp), maxCardHeight * CARD_ASPECT)
         val cardH = cardW / CARD_ASPECT
         val density = LocalDensity.current
         Box(Modifier.fillMaxWidth().height(cardH + 34.dp), contentAlignment = Alignment.BottomCenter) {

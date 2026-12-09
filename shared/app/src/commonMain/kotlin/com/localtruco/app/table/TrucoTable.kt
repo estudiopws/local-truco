@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -113,24 +115,12 @@ fun TrucoTable(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Landscape phones: HUD, my strip and calls move to a side panel so the table and hand keep the height.
+        val landscape = maxWidth > maxHeight
+        val screenH = maxHeight
         FeltBackground()
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            // Top HUD: back + score, then a slim bar with hand info, trick pips and the hand's value.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BackChip(callbacks.onExit)
-                ScorePanel(view, perspectiveTeam, Modifier.weight(1f))
-            }
-            HandInfoBar(
-                view,
-                spectator = input.perspective == null,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-
-            // Table area.
+        val tableArea: @Composable (Modifier, Dp) -> Unit = { m, bottomReserve ->
             TableArea(
                 view = view,
                 input = input,
@@ -140,41 +130,12 @@ fun TrucoTable(
                 teamOf = teamOf,
                 perspectiveTeam = perspectiveTeam,
                 collect = collect.value,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                landscape = landscape,
+                bottomReserve = bottomReserve,
+                modifier = m,
             )
-
-            // My strip: who I am + status.
-            if (me != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Avatar(nameOf(me.player), me.team, 28.dp, glowing = me.player in awaited)
-                    TeamMark(me.team, 9.dp)
-                    Text(
-                        nameOf(me.player), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (view.mano == me.player) MarkerChip(S.mano)
-                    if (view.dealer == me.player) MarkerChip(S.dealer, Palette.TeamNeutral)
-                    Spacer(Modifier.weight(1f))
-                    val status = when {
-                        view.finished -> ""
-                        me.player in awaited && input.perspective != null -> S.yourTurn
-                        awaited.isNotEmpty() -> S.waitingFor(awaited.joinToString(", ") { nameOf(it) })
-                        else -> ""
-                    }
-                    Text(
-                        status,
-                        color = if (me.player in awaited) Palette.Brass else Color.White.copy(alpha = 0.7f),
-                        fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            ActionBar(legal, enabled = interactive, onAction = callbacks.onAction, modifier = Modifier.padding(vertical = 4.dp))
-
+        }
+        val myHand: @Composable (Modifier) -> Unit = { m ->
             val hand = me?.hand
             if (hand != null) {
                 HandFan(
@@ -183,11 +144,59 @@ fun TrucoTable(
                     interactive = interactive,
                     handNumber = view.handNumber,
                     onPlay = { callbacks.onAction(TrucoAction.PlayCard(it)) },
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    maxCardHeight = if (landscape) screenH * 0.28f else 200.dp,
+                    modifier = m,
                 )
             } else if (me != null) {
-                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                Box(m.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     MiniHand(me.cardsInHand, null, 48.dp, view.handNumber)
+                }
+            }
+        }
+        val myStrip: @Composable (Boolean) -> Unit = { stacked ->
+            if (me != null) MyStrip(view, input, me.player, me.team, awaited, nameOf, stacked)
+        }
+
+        if (!landscape) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                // Top HUD: back + score, then a slim bar with hand info, trick pips and the hand's value.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BackChip(callbacks.onExit)
+                    ScorePanel(view, perspectiveTeam, Modifier.weight(1f))
+                }
+                HandInfoBar(
+                    view,
+                    spectator = input.perspective == null,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+                tableArea(Modifier.weight(1f).fillMaxWidth(), 0.dp)
+                myStrip(false)
+                ActionBar(legal, enabled = interactive, onAction = callbacks.onAction, modifier = Modifier.padding(vertical = 4.dp))
+                myHand(Modifier.padding(bottom = if (me?.hand != null) 8.dp else 12.dp))
+            }
+        } else {
+            Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Column(
+                    Modifier.width(300.dp).fillMaxHeight().padding(start = 2.dp, top = 6.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BackChip(callbacks.onExit)
+                        ScorePanel(view, perspectiveTeam, Modifier.weight(1f))
+                    }
+                    HandInfoBar(view, spectator = input.perspective == null, modifier = Modifier.padding(start = 6.dp))
+                    Spacer(Modifier.weight(1f))
+                    myStrip(true)
+                    ActionBar(legal, enabled = interactive, onAction = callbacks.onAction)
+                }
+                // The table takes the full height; my hand overlaps its bottom edge, where only my own seat is.
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    val handH = screenH * 0.28f + 34.dp
+                    tableArea(Modifier.fillMaxSize(), handH * 0.55f)
+                    myHand(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
                 }
             }
         }
@@ -212,7 +221,7 @@ fun TrucoTable(
                 Modifier.align(Alignment.Center).noRippleClick { director.skip(current) },
             )
             is TableMoment.HandEnd -> Box(
-                Modifier.fillMaxSize().noRippleClick { director.skip(current) }.padding(bottom = 250.dp),
+                Modifier.fillMaxSize().noRippleClick { director.skip(current) }.padding(bottom = if (landscape) 150.dp else 250.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 HandEndToast(
@@ -237,6 +246,55 @@ fun TrucoTable(
     }
 }
 
+/** The local player's identity and status. [stacked] puts the status on its own line (narrow side panel). */
+@Composable
+private fun MyStrip(
+    view: TrucoView,
+    input: TableInput<TrucoAction, TrucoView>,
+    player: PlayerId,
+    team: Int,
+    awaited: Set<PlayerId>,
+    nameOf: (PlayerId) -> String,
+    stacked: Boolean,
+) {
+    val status = when {
+        view.finished -> ""
+        player in awaited && input.perspective != null -> S.yourTurn
+        awaited.isNotEmpty() -> S.waitingFor(awaited.joinToString(", ") { nameOf(it) })
+        else -> ""
+    }
+    val statusText: @Composable () -> Unit = {
+        Text(
+            status,
+            color = if (player in awaited) Palette.Brass else Color.White.copy(alpha = 0.7f),
+            fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Avatar(nameOf(player), team, 28.dp, glowing = player in awaited)
+            TeamMark(team, 9.dp)
+            Text(
+                nameOf(player), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            if (view.mano == player) MarkerChip(S.mano)
+            if (view.dealer == player) MarkerChip(S.dealer, Palette.TeamNeutral)
+            if (!stacked) {
+                Spacer(Modifier.weight(1f))
+                statusText()
+            }
+        }
+        if (stacked && status.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            statusText()
+        }
+    }
+}
+
 @Composable
 private fun Modifier.noRippleClick(onClick: () -> Unit): Modifier =
     clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -251,6 +309,9 @@ private fun TableArea(
     teamOf: (PlayerId) -> Int?,
     perspectiveTeam: Int?,
     collect: Float,
+    landscape: Boolean,
+    /** Height at the bottom covered by my hand (landscape overlay); the seat layout stays above it. */
+    bottomReserve: Dp,
     modifier: Modifier,
 ) {
     val density = LocalDensity.current
@@ -261,16 +322,34 @@ private fun TableArea(
 
     BoxWithConstraints(modifier) {
         val n = view.seats.size.coerceAtLeast(1)
-        val compact = n >= 6
+        val compact = n >= 6 || landscape
         val w = constraints.maxWidth.toFloat()
-        val h = constraints.maxHeight.toFloat()
-        val badgeW = with(density) { (if (compact) 84.dp else 104.dp).toPx() }
-        val badgeH = with(density) { (if (compact) 104.dp else 120.dp).toPx() }
+        val h = constraints.maxHeight.toFloat() - with(density) { bottomReserve.toPx() }
+        // Landscape uses row-shaped badges (avatar beside name and cards): half the height.
+        val badgeW = with(density) { (if (landscape) 140.dp else if (compact) 84.dp else 104.dp).toPx() }
+        val badgeH = with(density) { (if (landscape) 60.dp else if (compact) 104.dp else 120.dp).toPx() }
         val c = Offset(w / 2, h / 2)
         val rx = w / 2 - badgeW / 2 - with(density) { 2.dp.toPx() }
         val ry = h / 2 - badgeH / 2
+        // Width-driven in portrait; on short tables the height caps it so opposite tricks don't collide.
+        val cardW = minDp(
+            minDp(maxWidth * (if (n >= 6) 0.115f else 0.15f), 72.dp),
+            (maxHeight - bottomReserve) * (if (landscape) 0.17f else 0.22f),
+        )
+        val cardWpx = with(density) { cardW.toPx() }
+        val cardHpx = cardWpx / CARD_ASPECT
         fun rel(seat: Int) = ((seat - mySeatIdx) % n + n) % n
-        fun angle(r: Int) = PI / 2 - r * 2 * PI / n
+        fun angle(r: Int): Double = when {
+            !landscape -> PI / 2 - r * 2 * PI / n
+            r == 0 -> PI / 2
+            n == 2 -> -PI / 2
+            // Landscape: opponents on an arc from right (slightly below centre) over the top to the left.
+            else -> {
+                val start = 0.35
+                val end = -PI - 0.35
+                start + (r - 1) * (end - start) / (n - 2)
+            }
+        }
         fun seatPoint(r: Int): Offset {
             if (r == 0) return Offset(c.x, h + with(density) { 40.dp.toPx() })
             val a = angle(r)
@@ -278,6 +357,12 @@ private fun TableArea(
         }
         fun slotPoint(r: Int): Offset {
             val a = angle(r)
+            if (landscape) {
+                // Just inside each seat: clear of its (wide, short) badge by half a card.
+                val sx = (rx - badgeW / 2 - cardWpx * 0.6f).coerceAtLeast(rx * 0.3f)
+                val sy = (ry - badgeH / 2 - cardHpx * 0.6f).coerceAtLeast(ry * 0.3f)
+                return Offset(c.x + (sx * cos(a)).toFloat(), c.y + (sy * sin(a)).toFloat())
+            }
             val f = if (compact) 0.56f else 0.5f
             return Offset(c.x + (rx * f * cos(a)).toFloat(), c.y + (ry * f * sin(a)).toFloat())
         }
@@ -292,9 +377,6 @@ private fun TableArea(
             return Offset(tx, ty)
         }
 
-        val cardW = minDp(maxWidth * (if (compact) 0.115f else 0.15f), 72.dp)
-        val cardWpx = with(density) { cardW.toPx() }
-        val cardHpx = cardWpx / CARD_ASPECT
 
         // Seats (everyone but me).
         view.seats.forEachIndexed { idx, seat ->
@@ -312,6 +394,7 @@ private fun TableArea(
                 connected = input.players[seat.player]?.connected ?: true,
                 inHand = seat.inHand,
                 compact = compact,
+                row = landscape,
                 handNumber = view.handNumber,
                 modifier = Modifier.centerAt(p),
             )

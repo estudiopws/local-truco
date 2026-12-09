@@ -199,8 +199,40 @@ fun SeatBadge(
     compact: Boolean,
     handNumber: Int,
     modifier: Modifier = Modifier,
+    /** Landscape: avatar on the left, name and cards on the right (short and wide). */
+    row: Boolean = false,
 ) {
     val avatar = if (compact) 36.dp else 44.dp
+    if (row) {
+        Row(
+            modifier.width(140.dp).alpha(if (inHand) 1f else 0.4f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Avatar(name, team, 36.dp, glowing = awaited)
+                if (!connected) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Palette.Danger)
+                            .border(1.5.dp, Color.White, CircleShape),
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    TeamMark(team, 8.dp)
+                    Text(
+                        name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isMano) MarkerChip(S.mano)
+                    if (isDealer) MarkerChip(S.dealer, Palette.TeamNeutral)
+                }
+                MiniHand(cardsInHand, visibleHand, 18.dp, handNumber)
+            }
+        }
+        return
+    }
     Column(
         modifier.width(if (compact) 84.dp else 104.dp).alpha(if (inHand) 1f else 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally,
