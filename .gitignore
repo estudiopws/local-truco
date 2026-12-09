@@ -1,0 +1,33 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Secrets / local config
+.env
+.env.*
+local.properties
+.claude/settings.local.json
+
+# Gradle / Android
+.gradle/
+build/
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin
+.kotlin/
+
+# Xcode / iOS
+xcuserdata/
+DerivedData/
+*.xcuserstate
+Pods/
+*.ipa
+*.dSYM.zip
+*.dSYM
