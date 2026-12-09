@@ -1,0 +1,70 @@
+# Thin Objective-C shims over Network.framework calls whose callbacks hand Kotlin objects it
+# cannot convert. Network.framework's default content contexts (and some objects passed to
+# receive/state callbacks) are block-like objects; Kotlin/Native aborts with "Converting Obj-C
+# blocks with non-reference-typed return value to kotlin.Any is not supported" when a Kotlin
+# lambda receives them. These wrappers only pass NSData, primitives and errors as ints.
+language = Objective-C
+package = com.localtruco.transport.lan.nwshim
+compilerOpts = -fobjc-arc
+linkerOpts = -framework Network
+---
+#import <Foundation/Foundation.h>
+#import <Network/Network.h>
+
+/** Receives up to max_length bytes. data is nil when nothing arrived. has_error/domain/code describe an nw_error. */
+static inline void lt_nw_receive(nw_connection_t connection, uint32_t max_length,
+                                 void (^handler)(NSData *data, bool is_complete, bool has_error, int error_domain, int error_code)) {
+    nw_connection_receive(connection, 1, max_length,
+        ^(dispatch_data_t content, nw_content_context_t context, bool is_complete, nw_error_t error) {
+            NSMutableData *data = nil;
+            if (content != nil && dispatch_data_get_size(content) > 0) {
+                // Copy into a plain NSData: dispatch_data objects themselves are not safe to hand to Kotlin.
+                data = [NSMutableData dataWithCapacity:dispatch_data_get_size(content)];
+                dispatch_data_apply(content, ^bool(dispatch_data_t region, size_t offset, const void *buffer, size_t size) {
+                    [data appendBytes:buffer length:size];
+                    return true;
+                });
+            }
+            int domain = error != nil ? (int)nw_error_get_error_domain(error) : 0;
+            int code = error != nil ? nw_error_get_error_code(error) : 0;
+            handler(data, is_complete, error != nil, domain, code);
+        });
+}
+
+/** Copies bytes and sends them on the default message context (not final: does not close the stream). */
+static inline void lt_nw_send(nw_connection_t connection, const void *bytes, size_t length,
+                              void (^completion)(bool has_error, int error_domain, int error_code)) {
+    dispatch_data_t data = dispatch_data_create(bytes, length, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t error) {
+        int domain = error != nil ? (int)nw_error_get_error_domain(error) : 0;
+        int code = error != nil ? nw_error_get_error_code(error) : 0;
+        completion(error != nil, domain, code);
+    });
+}
+
+static inline void lt_nw_connection_set_state_handler(nw_connection_t connection,
+                                                      void (^handler)(int state, bool has_error, int error_domain, int error_code)) {
+    nw_connection_set_state_changed_handler(connection, ^(nw_connection_state_t state, nw_error_t error) {
+        int domain = error != nil ? (int)nw_error_get_error_domain(error) : 0;
+        int code = error != nil ? nw_error_get_error_code(error) : 0;
+        handler((int)state, error != nil, domain, code);
+    });
+}
+
+static inline void lt_nw_listener_set_state_handler(nw_listener_t listener,
+                                                    void (^handler)(int state, bool has_error, int error_domain, int error_code)) {
+    nw_listener_set_state_changed_handler(listener, ^(nw_listener_state_t state, nw_error_t error) {
+        int domain = error != nil ? (int)nw_error_get_error_domain(error) : 0;
+        int code = error != nil ? nw_error_get_error_code(error) : 0;
+        handler((int)state, error != nil, domain, code);
+    });
+}
+
+static inline void lt_nw_browser_set_state_handler(nw_browser_t browser,
+                                                   void (^handler)(int state, bool has_error, int error_domain, int error_code)) {
+    nw_browser_set_state_changed_handler(browser, ^(nw_browser_state_t state, nw_error_t error) {
+        int domain = error != nil ? (int)nw_error_get_error_domain(error) : 0;
+        int code = error != nil ? nw_error_get_error_code(error) : 0;
+        handler((int)state, error != nil, domain, code);
+    });
+}

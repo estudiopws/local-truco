@@ -18,6 +18,12 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Truco uses your local network to find nearby Truco tables and to play with people on the same Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_localtruco._tcp</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
