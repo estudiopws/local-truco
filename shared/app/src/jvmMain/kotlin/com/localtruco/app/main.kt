@@ -10,5 +10,5 @@ fun main() = application {
         onCloseRequest = ::exitApplication,
         title = "Truco (desktop dev)",
         state = rememberWindowState(width = 430.dp, height = 932.dp),
-    ) { App() }
+    ) { App(devStart = System.getenv("TRUCO_START")) }
 }
