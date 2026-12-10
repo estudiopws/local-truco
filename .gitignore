@@ -31,3 +31,6 @@ Pods/
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# Per-machine Xcode overrides (signing team, JAVA_HOME)
+iosApp/Configuration/Local.xcconfig

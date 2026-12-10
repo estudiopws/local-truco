@@ -1,3 +1,6 @@
 TEAM_ID=
 BUNDLE_ID=com.localtruco.app
 APP_NAME=Truco
+
+// Optional per-machine overrides (signing team, JAVA_HOME): copy Local.xcconfig.example to Local.xcconfig.
+#include? "Local.xcconfig"

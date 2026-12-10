@@ -1,0 +1,5 @@
+// Copy to Local.xcconfig (git-ignored) and fill in.
+// TEAM_ID: your Apple Developer team (Xcode > Settings > Accounts). A free Personal Team works.
+TEAM_ID=
+// JAVA_HOME: a JDK 17+ for the Gradle build phase, if the Mac has no default Java.
+// JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
