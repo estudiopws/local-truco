@@ -255,6 +255,40 @@ class SessionTest {
         assertEquals(MatchPhase.ABANDONED, c.s.phase, "no host migration after abandonment")
     }
 
+    @Test
+    fun hostPhoneLockedThenUnlockedFindsTheMatchAgain() = runTest {
+        val h = Harness(this)
+        val (a, b) = h.started("A", "B")
+        h.act(a, FAction.Add(2))
+        h.lock("A") // A's app is suspended: sockets, listener and browser are gone.
+        h.pass(30_000)
+        assertEquals(Role.HOST, b.s.role, "B took over")
+        assertEquals(listOf(a.info), b.s.disconnected.map { it.player })
+        h.unlock("A")
+        h.pass(15_000)
+        assertTrue(b.s.disconnected.isEmpty(), "B sees A back")
+        assertTrue(a.s.disconnected.isEmpty(), "A sees B back")
+        assertEquals(listOf(a.info), b.eventsOf<PlayerRejoined>().map { it.player })
+        assertEquals(MatchPhase.PLAYING, a.s.phase)
+        h.act(a, FAction.Add(1))
+        assertConverged(listOf(a, b))
+    }
+
+    @Test
+    fun guestPhoneLockedThenUnlockedRejoinsTheSameHost() = runTest {
+        val h = Harness(this)
+        val (a, b) = h.started("A", "B")
+        h.lock("B")
+        h.pass(30_000)
+        assertEquals(listOf(b.info), a.s.disconnected.map { it.player })
+        h.unlock("B")
+        h.pass(15_000)
+        assertTrue(a.s.disconnected.isEmpty())
+        assertEquals(listOf(b.info), a.eventsOf<PlayerRejoined>().map { it.player })
+        assertEquals(a.id, b.s.hostId)
+        assertConverged(listOf(a, b))
+    }
+
     // ------------------------------------------------------------------ host migration
 
     @Test

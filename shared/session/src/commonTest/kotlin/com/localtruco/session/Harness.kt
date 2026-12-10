@@ -1,5 +1,11 @@
 package com.localtruco.session
 
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
+import com.localtruco.session.transport.DiscoveredRoom
+import com.localtruco.session.transport.TransportException
+import com.localtruco.session.transport.Transport
 import com.localtruco.engine.PlayerId
 import com.localtruco.session.transport.InMemoryNetwork
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,16 +46,31 @@ class Harness(val test: TestScope) {
         return list
     }
 
+    private val transports = mutableMapOf<String, BreakableTransport>()
+    private fun transport(name: String) = transports.getOrPut(name) { BreakableTransport(net.transport(name)) }
+
+    /**
+     * What iOS does to an app whose phone gets locked: its connections drop, its listeners and its
+     * Bonjour browser die, and it is unreachable until [unlock].
+     */
+    fun lock(name: String) {
+        transport(name).breakDiscovery()
+        net.closeListeners(name)
+        net.kill(name)
+    }
+
+    fun unlock(name: String) = net.restore(name)
+
     fun host(name: String): Node {
         val me = PlayerInfo(PlayerId(name), name)
-        val handle = DefaultMatchSessions.host(FakeGame, net.transport(name), me, "$name's room", test.backgroundScope, config)
+        val handle = DefaultMatchSessions.host(FakeGame, transport(name), me, "$name's room", test.backgroundScope, config)
         val node = Node(name, handle, collect(handle))
         settle()
         return node
     }
 
     suspend fun join(name: String, spectator: Boolean = false): Node {
-        val transport = net.transport(name)
+        val transport = transport(name)
         val room = transport.discover().first { it.isNotEmpty() }.first()
         val me = PlayerInfo(PlayerId(name), name)
         val handle = DefaultMatchSessions.join(FakeGame, transport, room, me, spectator, test.backgroundScope, config)
@@ -86,5 +107,23 @@ class Harness(val test: TestScope) {
     suspend fun act(node: Node, action: FAction) {
         node.handle.sendAction(action)
         settle()
+    }
+}
+
+/** Delegates to [inner]; [breakDiscovery] makes every discovery flow running now fail, like a torn-down browser. */
+class BreakableTransport(private val inner: Transport) : Transport by inner {
+    private val generation = MutableStateFlow(0)
+
+    fun breakDiscovery() {
+        generation.value++
+    }
+
+    override fun discover(): Flow<List<DiscoveredRoom>> = channelFlow {
+        val gen = generation.value
+        launch {
+            generation.first { it != gen }
+            close(TransportException("Bonjour browser failed"))
+        }
+        inner.discover().collect { send(it) }
     }
 }

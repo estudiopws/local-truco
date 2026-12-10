@@ -3,6 +3,7 @@ package com.localtruco.app.table
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -154,7 +155,21 @@ fun TrucoTable(
             }
         }
         val myStrip: @Composable (Boolean) -> Unit = { stacked ->
-            if (me != null) MyStrip(view, input, me.player, me.team, awaited, nameOf, stacked)
+            if (me != null) {
+                val pending = view.pendingCanto
+                if (pending != null) {
+                    PendingCallStrip(
+                        callerName = nameOf(pending.calledBy),
+                        callerTeam = teamOf(pending.calledBy),
+                        canto = S.canto(pending.canto),
+                        answering = teamName(pending.respondingTeam, perspectiveTeam, view.teamCount),
+                        respondingIsMine = perspectiveTeam == pending.respondingTeam && input.perspective != null,
+                        stacked = stacked,
+                    )
+                } else {
+                    MyStrip(view, input, me.player, me.team, awaited, nameOf, stacked)
+                }
+            }
         }
 
         if (!landscape) {
@@ -295,6 +310,58 @@ private fun MyStrip(
     }
 }
 
+/**
+ * Replaces [MyStrip] while a call (truco, envido, flor...) waits for an answer: who sang it and who must
+ * answer, right above the answer buttons. Same footprint as [MyStrip], so the table never shifts.
+ */
+@Composable
+private fun PendingCallStrip(
+    callerName: String,
+    callerTeam: Int?,
+    canto: String,
+    answering: String,
+    respondingIsMine: Boolean,
+    stacked: Boolean,
+) {
+    val who: @Composable () -> Unit = {
+        Text(
+            S.calledBy(callerName, canto),
+            color = Palette.Brass, fontWeight = FontWeight.Black, fontSize = 14.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val answer: @Composable () -> Unit = {
+        Text(
+            S.answerPending(answering),
+            color = if (respondingIsMine) Color.White else Color.White.copy(alpha = 0.7f),
+            fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black.copy(alpha = 0.35f))
+            .border(1.dp, Palette.Brass.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Avatar(callerName, callerTeam, 28.dp, glowing = false)
+            if (stacked) {
+                who()
+            } else {
+                Box(Modifier.weight(1f)) { who() }
+                answer()
+            }
+        }
+        if (stacked) {
+            Spacer(Modifier.height(4.dp))
+            answer()
+        }
+    }
+}
+
 @Composable
 private fun Modifier.noRippleClick(onClick: () -> Unit): Modifier =
     clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -378,11 +445,13 @@ private fun TableArea(
         }
 
 
-        // Seats (everyone but me).
+        // Seats (everyone but me). The player who sang the pending call wears a speech bubble, above the cards.
+        val pending = view.pendingCanto
         view.seats.forEachIndexed { idx, seat ->
             val r = rel(idx)
             if (r == 0) return@forEachIndexed
             val p = seatPoint(r)
+            val shout = if (pending != null && pending.calledBy == seat.player) S.cantoShout(pending.canto) else null
             SeatBadge(
                 name = nameOf(seat.player),
                 team = seat.team,
@@ -396,32 +465,15 @@ private fun TableArea(
                 compact = compact,
                 row = landscape,
                 handNumber = view.handNumber,
-                modifier = Modifier.centerAt(p),
+                shout = shout,
+                shoutSide = when {
+                    p.y < c.y - ry * 0.7f -> ShoutSide.Left
+                    p.x > c.x + rx * 0.3f -> ShoutSide.AboveLeftward
+                    p.x < c.x - rx * 0.3f -> ShoutSide.AboveRightward
+                    else -> ShoutSide.Above
+                },
+                modifier = Modifier.centerAt(p).zIndex(if (shout != null) 20f else 0f),
             )
-        }
-
-        // Centre: pending call (trick pips live in the HUD so cards never cover them).
-        Column(
-            Modifier.centerAt(c).zIndex(0.5f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val pending = view.pendingCanto
-            if (pending != null) {
-                Column(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp).width(170.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        S.calledBy(nameOf(pending.calledBy), S.canto(pending.canto)),
-                        color = Palette.Brass, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        S.answerPending(teamName(pending.respondingTeam, perspectiveTeam, view.teamCount)),
-                        color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center,
-                    )
-                }
-            }
         }
 
         // Played cards, in front of each player, one per trick.

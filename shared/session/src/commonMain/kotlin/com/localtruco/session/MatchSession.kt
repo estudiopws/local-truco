@@ -152,6 +152,13 @@ internal class MatchSession<S, A, V, E>(
     private var mode: Mode = Mode.Idle
     private var migrationJob: Job? = null
     private val backgroundJobs = mutableListOf<Job>()
+    private var discoveryJob: Job? = null
+
+    /** When the last heartbeat tick ran: a long gap means this app was suspended (e.g. phone locked). */
+    private var lastTickAt = 0L
+
+    /** After a suspension, do not promote before this time: first try to find the host we had. */
+    private var promoteNotBefore = 0L
     private val rooms = MutableStateFlow<List<DiscoveredRoom>>(emptyList())
 
     private val _state = MutableStateFlow(buildState())
@@ -233,22 +240,37 @@ internal class MatchSession<S, A, V, E>(
     }
 
     private fun startBackground() {
-        backgroundJobs += cs.launch {
-            try {
-                transport.discover().collect { list ->
-                    rooms.value = list
-                    mutex.withLock { onRoomsChanged(list) }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Discovery unavailable (e.g. permission denied): migration falls back to promotion.
-            }
-        }
+        lastTickAt = now()
+        restartDiscovery()
         backgroundJobs += cs.launch {
             while (true) {
                 delay(config.heartbeatIntervalMs)
                 mutex.withLock { tick() }
+            }
+        }
+    }
+
+    /**
+     * (Re)start browsing. Discovery is kept alive for the whole session: when the platform browser
+     * fails or ends (iOS tears it down while the app is suspended) it is started again, otherwise a
+     * player coming back from a locked phone could never find the match again.
+     */
+    private fun restartDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = cs.launch {
+            while (true) {
+                try {
+                    transport.discover().collect { list ->
+                        rooms.value = list
+                        mutex.withLock { onRoomsChanged(list) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Discovery failed (e.g. permission denied, browser torn down): migration falls
+                    // back to promotion meanwhile, and we try again below.
+                }
+                delay(config.heartbeatIntervalMs * 2)
             }
         }
     }
@@ -340,6 +362,9 @@ internal class MatchSession<S, A, V, E>(
     private fun tick() {
         if (closed) return
         val t = now()
+        val frozenFor = t - lastTickAt
+        lastTickAt = t
+        if (frozenFor > config.heartbeatTimeoutMs) onResumedFromSuspension(t)
         when (val m = mode) {
             is Mode.Host -> hostTick(m, t)
             is Mode.Client -> {
@@ -354,20 +379,46 @@ internal class MatchSession<S, A, V, E>(
         }
     }
 
+    /**
+     * This app did not run for a while (phone locked, app in background). Our own silence is not the
+     * peers' fault: give every connection a fresh heartbeat window instead of declaring them lost,
+     * restart discovery (the platform browser usually died meanwhile) and, if we end up migrating,
+     * look for the current host before promoting ourselves.
+     */
+    private fun onResumedFromSuspension(t: Long) {
+        when (val m = mode) {
+            is Mode.Host -> m.peers.forEach { it.lastRecv = t }
+            is Mode.Client -> m.peer.lastRecv = t
+            Mode.Idle -> Unit
+        }
+        promoteNotBefore = t + config.heartbeatTimeoutMs * 2
+        restartDiscovery()
+    }
+
     // ------------------------------------------------------------------ host side
 
     private val Mode.Host.livePeers get() = peers.filter { it.welcomed && !it.retired }
 
     private fun startAccepting(host: Mode.Host, endpoint: HostEndpoint) {
         host.jobs += cs.launch {
-            endpoint.incoming.collect { conn ->
-                mutex.withLock {
-                    if (!closed && mode === host && host.endpoint === endpoint) {
-                        host.peers += newPeer(conn)
-                    } else {
-                        cs.launch { closeQuietly(conn) }
+            try {
+                endpoint.incoming.collect { conn ->
+                    mutex.withLock {
+                        if (!closed && mode === host && host.endpoint === endpoint) {
+                            host.peers += newPeer(conn)
+                        } else {
+                            cs.launch { closeQuietly(conn) }
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            // The listener ended without us closing it (iOS kills it while the app is suspended):
+            // open a new one, or nobody could reach or even see this match any more.
+            mutex.withLock {
+                if (!closed && mode === host && host.endpoint === endpoint) reopenListener(host, endpoint)
             }
         }
         host.jobs += cs.launch {
@@ -378,6 +429,47 @@ internal class MatchSession<S, A, V, E>(
                     throw e
                 } catch (_: Exception) {
                 }
+            }
+        }
+    }
+
+    private fun reopenListener(host: Mode.Host, dead: HostEndpoint) {
+        host.endpoint = null
+        host.jobs.forEach { it.cancel() }
+        host.jobs.clear()
+        cs.launch {
+            try {
+                dead.close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            while (true) {
+                val advert = mutex.withLock {
+                    val m = meta
+                    if (closed || mode !== host || m == null) return@launch
+                    advertFor(m, version)
+                }
+                val endpoint = try {
+                    transport.host(advert)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (endpoint != null) {
+                    mutex.withLock {
+                        if (closed || mode !== host || host.endpoint != null) {
+                            cs.launch { endpoint.close() }
+                        } else {
+                            host.endpoint = endpoint
+                            startAccepting(host, endpoint)
+                            host.advert.value = advertFor(meta!!, version)
+                        }
+                    }
+                    return@launch
+                }
+                delay(config.heartbeatIntervalMs)
             }
         }
     }
@@ -933,7 +1025,7 @@ internal class MatchSession<S, A, V, E>(
                 if (tryConnect(room) != Handshake.FAILED) return
                 if (mutex.withLock { closed }) return
             }
-            if (myIndex >= 0 && now() - start >= myIndex * config.promotionStaggerMs) {
+            if (myIndex >= 0 && now() - start >= myIndex * config.promotionStaggerMs && now() >= promoteNotBefore) {
                 if (promote(oldHost, myIndex)) return
             }
             if (asSpectator && now() - start >= config.rejoinWindowMs) {

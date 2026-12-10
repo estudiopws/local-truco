@@ -59,6 +59,15 @@ class InMemoryNetwork {
         state.update { it.copy(offline = it.offline + nodeId) }
     }
 
+    /**
+     * The node's listeners die (what iOS does to a suspended app): its rooms vanish and their
+     * endpoints stop accepting, while connections already open are left alone.
+     */
+    fun closeListeners(nodeId: String) {
+        val before = state.getAndUpdateCompat { s -> s.copy(rooms = s.rooms.filterValues { it.nodeId != nodeId }) }
+        before.rooms.values.filter { it.nodeId == nodeId }.forEach { it.endpoint.fail() }
+    }
+
     /** Bring [nodeId] back online. */
     fun restore(nodeId: String) {
         state.update { it.copy(offline = it.offline - nodeId) }
@@ -161,6 +170,11 @@ internal class InMemoryHostEndpoint(
     override val incoming: Flow<Connection> = accepted.receiveAsFlow()
 
     fun accept(connection: Connection): Boolean = accepted.trySend(connection).isSuccess
+
+    /** Stop accepting without the owner asking (see [InMemoryNetwork.closeListeners]). */
+    fun fail() {
+        accepted.close()
+    }
 
     override suspend fun updateAdvert(advert: RoomAdvert) = network.updateAdvert(address, advert)
 

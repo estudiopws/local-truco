@@ -121,4 +121,31 @@ class ScreenshotTest {
     @Test fun preview4Landscape() = shot("land-preview4", landscape = true) { App(devStart = "preview:4") }
     @Test fun preview6Landscape() = shot("land-preview6", landscape = true) { App(devStart = "preview:6") }
     @Test fun lobbyHostLandscape() = lobby("land-lobby-host", guestView = false, landscape = true)
+
+    /** An opponent (Ana) sang Truco with cards on the table: the call must not hide under the cards. */
+    private fun pendingCall(name: String, landscape: Boolean) = shot(name, landscape = landscape) {
+        val app = remember { AppState() }
+        val full = com.localtruco.app.preview.PreviewData.view(4).copy(
+            pendingCanto = com.localtruco.games.truco.PendingCanto(
+                com.localtruco.games.truco.Canto.RETRUCO, com.localtruco.app.preview.PreviewData.pid(1), 1, 0,
+            ),
+            turn = null,
+        )
+        val pd = com.localtruco.app.preview.PreviewData
+        AppTheme(app) {
+            com.localtruco.app.table.TrucoTable(
+                input = com.localtruco.app.table.TableInput(
+                    view = pd.project(full, 0),
+                    perspective = pd.pid(0),
+                    legalActions = pd.legalFor(full, 0),
+                    players = (0 until 4).associate { pd.pid(it) to com.localtruco.app.table.TablePlayer(pd.pid(it), pd.names[it]) },
+                ),
+                events = kotlinx.coroutines.flow.emptyFlow(),
+                callbacks = com.localtruco.app.table.TableCallbacks(onAction = {}, onExit = {}),
+            )
+        }
+    }
+
+    @Test fun pendingCallPortrait() = pendingCall("call-pending", landscape = false)
+    @Test fun pendingCallLandscape() = pendingCall("land-call-pending", landscape = true)
 }

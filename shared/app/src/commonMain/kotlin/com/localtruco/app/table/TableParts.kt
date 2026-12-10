@@ -1,5 +1,6 @@
 package com.localtruco.app.table
 
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateIntAsState
@@ -62,6 +63,12 @@ import com.localtruco.games.truco.TrucoView
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 
 /** Places the element so its centre sits at [p] (px, relative to the parent's top-left). */
 fun Modifier.centerAt(p: Offset): Modifier = layout { measurable, constraints ->
@@ -201,6 +208,9 @@ fun SeatBadge(
     modifier: Modifier = Modifier,
     /** Landscape: avatar on the left, name and cards on the right (short and wide). */
     row: Boolean = false,
+    /** Pending call this player sang ("¡Truco!"): drawn as a speech bubble next to the avatar. */
+    shout: String? = null,
+    shoutSide: ShoutSide = ShoutSide.Above,
 ) {
     val avatar = if (compact) 36.dp else 44.dp
     if (row) {
@@ -211,6 +221,7 @@ fun SeatBadge(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Avatar(name, team, 36.dp, glowing = awaited)
+                if (shout != null) ShoutBubble(shout, shoutSide, Modifier.align(if (shoutSide == ShoutSide.Left) Alignment.CenterStart else Alignment.TopCenter))
                 if (!connected) {
                     Box(
                         Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Palette.Danger)
@@ -239,6 +250,7 @@ fun SeatBadge(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Avatar(name, team, avatar, glowing = awaited)
+            if (shout != null) ShoutBubble(shout, shoutSide, Modifier.align(if (shoutSide == ShoutSide.Left) Alignment.CenterStart else Alignment.TopCenter))
             if (!connected) {
                 Box(
                     Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Palette.Danger)
@@ -262,6 +274,50 @@ fun SeatBadge(
         Spacer(Modifier.height(2.dp))
         MiniHand(cardsInHand, visibleHand, if (compact) 20.dp else 24.dp, handNumber)
     }
+}
+
+/** Where a seat's speech bubble goes relative to its avatar, so it stays on screen and off the HUD. */
+enum class ShoutSide { Above, AboveLeftward, AboveRightward, Left }
+
+/**
+ * Speech bubble with the call a player just sang. Pops in next to its anchor (the avatar) without taking
+ * part in layout (zero size), so the seat badge never moves or grows, and it may be wider than the avatar.
+ * Anchor it at the avatar's TopCenter for the Above* sides and CenterStart for [ShoutSide.Left].
+ */
+@Composable
+fun ShoutBubble(text: String, side: ShoutSide, modifier: Modifier = Modifier) {
+    val reduced = LocalVisualSettings.current.reducedMotion
+    val pop = remember(text) { Animatable(if (reduced) 1f else 0.4f) }
+    LaunchedEffect(text) { if (!reduced) pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+    Text(
+        text,
+        color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1,
+        modifier = modifier
+            .layout { measurable, _ ->
+                val b = measurable.measure(Constraints())
+                val gap = 4.dp.roundToPx()
+                layout(0, 0) {
+                    when (side) {
+                        ShoutSide.Above -> b.place(-b.width / 2, -b.height - gap)
+                        ShoutSide.AboveLeftward -> b.place(-b.width + 18.dp.roundToPx(), -b.height - gap)
+                        ShoutSide.AboveRightward -> b.place(-18.dp.roundToPx(), -b.height - gap)
+                        ShoutSide.Left -> b.place(-b.width - gap, -b.height / 2)
+                    }
+                }
+            }
+            .graphicsLayer {
+                scaleX = pop.value; scaleY = pop.value
+                transformOrigin = when (side) {
+                    ShoutSide.Left -> TransformOrigin(1f, 0.5f)
+                    else -> TransformOrigin(0.5f, 1f)
+                }
+            }
+            .shadow(6.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(Palette.Brass)
+            .border(1.5.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
 }
 
 /** Small fan of card backs (or faces when visible). */
