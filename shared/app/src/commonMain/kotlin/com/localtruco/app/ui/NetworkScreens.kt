@@ -100,7 +100,14 @@ fun JoinScreen(app: AppState, transport: Transport? = remember { AppServices.cre
             return@ScreenScaffold
         }
         val rooms by remember(transport) { transport.discover() }.collectAsState(emptyList())
-        val visible = rooms.filter { it.advert.gameId == TrucoGame.id }
+        // Only rooms this player can act on: not their own (e.g. one they just left), and either
+        // joinable now or open to spectators. Started/full rooms without sharing are dead ends.
+        val visible = rooms.filter {
+            val a = it.advert
+            a.gameId == TrucoGame.id &&
+                a.hostPlayerId != app.playerId.value &&
+                ((a.openSeats > 0 && !a.inProgress) || a.spectatorsAllowed)
+        }
         if (visible.isEmpty()) {
             EmptyState(S.noRoomsYet, S.searchingRooms, listOf(S.tipSameWifi, S.tipHostFirst))
         } else {
